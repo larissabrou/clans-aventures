@@ -6,8 +6,10 @@ import {
   activerMembre,
   demandeAncienSchema,
   enregistrerFiche,
+  evenementInscriptionMeta,
   programmerEmailsAdhesion,
 } from "./adhesions";
+import { signalerAMeta } from "./meta-conversions";
 import { avancerSequence } from "./import-membres/import";
 import { db } from "./db";
 import { ancienMembres, membres } from "./db/schema";
@@ -225,6 +227,7 @@ export async function inscrireAncienMembre(
 
   if (!active) return { resultat: "inconnu" };
   await programmerEmailsAdhesion(active, motDePasse);
+  signalerAMeta(evenementInscriptionMeta(active));
   return { resultat: "active", membreId: active.id };
 }
 

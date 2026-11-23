@@ -3,10 +3,12 @@ import { and, asc, count, eq, gte, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "./db";
 import { formatFcfa } from "./adhesion";
+import { personneMeta } from "./adhesions";
 import { evenements, membres, messages, paiementsSorties, participations, typesActions } from "./db/schema";
 import { imageMaj } from "./evenements";
 import { programmerNotification } from "./jobs";
 import { formaterDateHeure } from "./membres";
+import { signalerAMeta } from "./meta-conversions";
 import { DEVISE, MONTANT_MINIMUM } from "./paiement/gateway";
 import { estOperateur, estPays } from "./paiement/operateurs";
 import { normaliserTelephone } from "./telephone";
@@ -278,7 +280,29 @@ export async function confirmerPaiementSortie(reference: string, montantRecu?: n
 
   const { paiement, participationId } = confirmation;
   await prevenirParticipant(paiement);
+  await signalerPaiementSortieAMeta(paiement);
   return { resultat: "confirme", participationId };
+}
+
+/** Meta (API Conversions) : achat d'une place, en arrière-plan ; une erreur ici ne touche pas l'inscription. */
+async function signalerPaiementSortieAMeta(paiement: typeof paiementsSorties.$inferSelect) {
+  try {
+    const [membre] = paiement.membreId
+      ? await db.select().from(membres).where(eq(membres.id, paiement.membreId)).limit(1)
+      : [];
+    signalerAMeta({
+      nom: "Purchase",
+      idEvenement: `paiement-${paiement.reference}`,
+      chemin: membre ? "/espace-membre/bon-plan" : "/sorties",
+      personne: membre
+        ? personneMeta(membre)
+        : { email: paiement.email, telephone: paiement.telephone, prenom: paiement.prenom, nom: paiement.nom },
+      montant: paiement.montant,
+      contenu: `Sortie : ${paiement.evenementTitre}`,
+    });
+  } catch (erreur) {
+    console.error("Sortie : événement Meta non préparé", { reference: paiement.reference, erreur });
+  }
 }
 
 /** Après l'inscription : e-mail de confirmation et, pour un membre, message dans sa boîte CLANS. */

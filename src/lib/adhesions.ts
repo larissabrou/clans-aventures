@@ -14,6 +14,7 @@ import {
   type Membre,
 } from "./db/schema";
 import { programmerNotification } from "./jobs";
+import { signalerAMeta, type EvenementMeta } from "./meta-conversions";
 import { messagesBienvenuePour } from "./messages-bienvenue";
 import { genererMotDePasse, hacherMotDePasse } from "./mot-de-passe";
 import { prixAdhesion } from "./parametres";
@@ -301,13 +302,48 @@ export async function confirmerPaiement(
     }
 
     const membre = await activerMembre(tx, paiement.membreId, motDePasse, { recompenserParrain: true });
-    return { resultat: "confirme", membreId: membre.id, membre } as const;
+    return { resultat: "confirme", membreId: membre.id, membre, montant: paiement.montant } as const;
   });
 
   if (confirmation.resultat !== "confirme") return confirmation;
 
   await programmerEmailsAdhesion(confirmation.membre, motDePasse, reference);
+  // Meta (API Conversions) : nouvelle inscription et paiement de l'adhésion, en arrière-plan.
+  signalerAMeta(
+    evenementInscriptionMeta(confirmation.membre),
+    {
+      nom: "Purchase",
+      idEvenement: `paiement-${reference}`,
+      chemin: "/inscription",
+      personne: personneMeta(confirmation.membre),
+      montant: confirmation.montant,
+      contenu: "Adhésion CLANS",
+    },
+  );
   return { resultat: "confirme", membreId: confirmation.membre.id };
+}
+
+/** Coordonnées d'un membre pour l'API Conversions de Meta (hachées à l'envoi). */
+export function personneMeta(membre: Membre): EvenementMeta["personne"] {
+  return {
+    email: membre.email,
+    telephone: membre.telephone,
+    prenom: membre.prenom,
+    nom: membre.nom,
+    ville: membre.ville,
+    idExterne: membre.id,
+  };
+}
+
+/** « Inscription terminée » pour Meta : un seul événement par membre, quel que soit le parcours. */
+export function evenementInscriptionMeta(membre: Membre): EvenementMeta {
+  return {
+    nom: "CompleteRegistration",
+    idEvenement: `adhesion-${membre.id}`,
+    chemin: "/inscription",
+    personne: personneMeta(membre),
+    contenu: "Adhésion CLANS",
+  };
 }
 
 /**

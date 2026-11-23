@@ -3,10 +3,7 @@
 import Script from "next/script";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
-import { estPageSuivie } from "@/lib/suivi";
-
-// Identifiant public du pixel Meta (visible dans le code de toute page qui l'utilise).
-const PIXEL_ID = "2505314090003466";
+import { PIXEL_META_ID as PIXEL_ID, estPageSuivie } from "@/lib/suivi";
 
 declare global {
   interface Window {
