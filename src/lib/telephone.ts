@@ -8,8 +8,9 @@ export function normaliserTelephone(saisie: string, indicatifParDefaut = "225"):
   const brut = saisie.trim();
   const chiffres = brut.replace(/\D/g, "");
 
-  if (brut.startsWith("+")) return chiffres;
+  // Préfixe international « 00 », même écrit après un « + » (« +00225… » = « +225… »).
   if (chiffres.startsWith("00")) return chiffres.slice(2);
+  if (brut.startsWith("+")) return chiffres;
   if (chiffres.startsWith(indicatifParDefaut) && chiffres.length > 10) return chiffres;
 
   // En Côte d'Ivoire, le 0 initial fait partie du numéro à 10 chiffres : on le garde.

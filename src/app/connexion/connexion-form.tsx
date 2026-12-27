@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { ArrowRight, LoaderCircle, Mail } from "lucide-react";
 import { buttonClasses } from "@/components/button-styles";
+import { destinationInterne } from "@/lib/redirection";
 import { connexion, demanderCode, reinitialiser, type ResultatSession } from "./actions";
 
 const inputClasses =
@@ -27,10 +28,11 @@ export function ConnexionForm() {
   // Session ouverte : chargement complet de l'espace membre, qui reçoit ainsi le nouveau cookie.
   // Volontairement pas router.push() : la navigation douce pourrait réutiliser une version
   // préchargée avant la connexion (qui renvoie vers /connexion).
-  // ?suite=/admin (arrivée depuis l'admin) : retour à cette page ; seuls les chemins du site sont acceptés.
+  // ?suite=/admin (arrivée depuis l'admin) : retour à cette page ; seules les pages du site sont acceptées,
+  // adresse résolue puis origine comparée (destinationInterne : « /\hôte » mènerait sinon vers un autre site).
   function suite(resultat: ResultatSession) {
     const demandee = new URLSearchParams(window.location.search).get("suite");
-    const destination = demandee?.startsWith("/") && !demandee.startsWith("//") ? demandee : "/espace-membre";
+    const destination = destinationInterne(demandee, window.location.origin, "/espace-membre");
     if (resultat.ok) window.location.assign(destination);
     else setErreur(resultat.message);
   }

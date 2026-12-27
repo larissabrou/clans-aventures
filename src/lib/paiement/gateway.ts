@@ -8,11 +8,15 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 export const PREFIXE_REFERENCE = "CLANS-ADH-";
 /** Paiements des sorties (voir lib/sorties.ts). */
 export const PREFIXE_REFERENCE_SORTIE = "CLANS-EVT-";
+/** Paiements CLOVES (voir lib/cloves/paiements.ts). */
+export const PREFIXE_REFERENCE_CLOVES = "CLANS-CLV-";
 
 export class ErreurPasserelle extends Error {
   constructor(
     message: string,
     public readonly statutHttp: number,
+    /** Message rédigé pour la personne qui paie (messageLisible), seul à pouvoir lui être montré tel quel. */
+    public readonly messageLisible: string | null = null,
   ) {
     super(message);
     this.name = "ErreurPasserelle";
@@ -91,17 +95,19 @@ async function decoder(reponse: Response): Promise<ReponsePasserelle> {
       : undefined;
   const message = json.message ?? premiereErreur ?? `HTTP ${reponse.status}`;
 
-  throw new ErreurPasserelle("Payment Gateway : " + messageLisible(String(message)), reponse.status);
+  const lisible = messageLisible(String(message));
+  throw new ErreurPasserelle("Payment Gateway : " + (lisible ?? String(message)), reponse.status, lisible);
 }
 
-function messageLisible(message: string): string {
+/** Message rédigé pour la personne qui paie d'après l'erreur brute de la passerelle, ou null s'il n'y en a pas. */
+function messageLisible(message: string): string | null {
   if (message.includes("Non-JSON error response from provider")) {
     return "Le prestataire Mobile Money est temporairement indisponible. Réessaie dans quelques minutes.";
   }
   if (message.includes("validation.min.numeric")) {
     return "Le montant est inférieur au minimum autorisé pour ce moyen de paiement.";
   }
-  return message;
+  return null;
 }
 
 /** La passerelle (souvent Orange) répond parfois FAILED alors que le paiement est encore en cours. */

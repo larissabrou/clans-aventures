@@ -43,12 +43,14 @@ export const PAYS: Record<
   TG: { nom: "Togo", indicatif: "228", operateurs: ["moov"] },
 };
 
+// Object.hasOwn et non `in` : `in` suit la chaîne de prototypes, et « toString », « constructor » ou
+// « __proto__ » passeraient pour un opérateur ou un pays (PAYS[pays] serait alors une fonction d'Object).
 export function estOperateur(valeur: unknown): valeur is Operateur {
-  return typeof valeur === "string" && valeur in OPERATEURS;
+  return typeof valeur === "string" && Object.hasOwn(OPERATEURS, valeur);
 }
 
 export function estPays(valeur: unknown): valeur is Pays {
-  return typeof valeur === "string" && valeur in PAYS;
+  return typeof valeur === "string" && Object.hasOwn(PAYS, valeur);
 }
 
 /** Numéro au format de la passerelle : indicatif + numéro local, sans « + » (ex. 2250700000000). */

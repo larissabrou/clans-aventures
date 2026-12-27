@@ -12,9 +12,14 @@ const nextConfig: NextConfig = {
     // vérifiés par l'action avec un message clair) + marge de l'envoi du formulaire.
     serverActions: { bodySizeLimit: "6mb" },
   },
-  // La fiche partenaire de la passerelle a pu être saisie au singulier : même webhook.
   async rewrites() {
-    return [{ source: "/webhook/payment", destination: "/webhooks/payment" }];
+    return [
+      // La fiche partenaire de la passerelle a pu être saisie au singulier : même webhook.
+      { source: "/webhook/payment", destination: "/webhooks/payment" },
+      // Paiement CLOVES depuis l'espace participant : le cookie clans_cloves est limité à /cloves, il n'est
+      // donc envoyé qu'aux routes appelées sous ce chemin (URL_PAIEMENT_CLOVES, lib/cloves/regles.ts).
+      { source: "/cloves/api/paiement/:chemin*", destination: "/api/cloves/paiement/:chemin*" },
+    ];
   },
   turbopack: {
     rules: {

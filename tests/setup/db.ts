@@ -1,5 +1,5 @@
 import path from "node:path";
-import { PGlite } from "@electric-sql/pglite";
+import { PGlite, type PGliteOptions } from "@electric-sql/pglite";
 import { sql } from "drizzle-orm";
 import { drizzle, type PgliteDatabase } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
@@ -7,9 +7,14 @@ import * as schema from "@/lib/db/schema";
 
 export type BaseDeTest = PgliteDatabase<typeof schema>;
 
-/** Base PostgreSQL en mémoire, avec toutes les migrations du projet appliquées. */
-export async function creerBaseDeTest(): Promise<{ db: BaseDeTest; fermer(): Promise<void> }> {
-  const client = new PGlite();
+/**
+ * Base PostgreSQL en mémoire, avec toutes les migrations du projet appliquées. `options` : options PGlite, par
+ * exemple des extensions à charger (pageinspect pour lire les verrous de ligne).
+ */
+export async function creerBaseDeTest(
+  options: PGliteOptions = {},
+): Promise<{ db: BaseDeTest; fermer(): Promise<void> }> {
+  const client = new PGlite(options);
   const db = drizzle(client, { schema });
   await migrate(db, { migrationsFolder: path.resolve(__dirname, "../../drizzle") });
   return { db, fermer: () => client.close() };

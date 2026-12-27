@@ -25,10 +25,40 @@ function versIso(saisie: string) {
 /** « 2026-02-01 » → « 01/02/2026 ». */
 const versFrancais = (iso: string | null) => (iso ? iso.split("-").reverse().join("/") : "");
 
-export function ChampDateFr({ id, name, valeur }: { id: string; name: string; valeur: string | null }) {
+/**
+ * Saisie d'un remplissage automatique : une date ISO (« 1995-02-14 », souvent proposée pour autoComplete="bday")
+ * passe au format français au lieu d'être lue chiffre à chiffre (« 19/95/0214 »).
+ */
+function saisieDe(valeur: string) {
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(valeur.trim());
+  return iso ? `${iso[3]}/${iso[2]}/${iso[1]}` : formater(valeur);
+}
+
+/**
+ * Date en français (jj/mm/aaaa), transmise au format AAAA-MM-JJ. `aideId` : texte d'aide lié au champ
+ * (aria-describedby). `messageInvalide` : affiché sous le champ (et lié à lui) quand la date saisie n'existe pas ;
+ * sans lui, une simple infobulle. `autoComplete` : « off » par défaut (« bday » pour une date de naissance).
+ */
+export function ChampDateFr({
+  id,
+  name,
+  valeur,
+  aideId,
+  messageInvalide,
+  autoComplete = "off",
+}: {
+  id: string;
+  name: string;
+  valeur: string | null;
+  aideId?: string;
+  messageInvalide?: string;
+  autoComplete?: string;
+}) {
   const [saisie, setSaisie] = useState(versFrancais(valeur));
   const iso = versIso(saisie);
   const invalide = saisie.length === 10 && !iso;
+  const idErreur = `${id}-erreur`;
+  const decrit = [aideId, invalide && messageInvalide ? idErreur : null].filter(Boolean).join(" ") || undefined;
 
   return (
     <>
@@ -36,15 +66,21 @@ export function ChampDateFr({ id, name, valeur }: { id: string; name: string; va
         id={id}
         type="text"
         inputMode="numeric"
-        autoComplete="off"
+        autoComplete={autoComplete}
         placeholder="jj/mm/aaaa"
         maxLength={10}
         value={saisie}
-        onChange={(e) => setSaisie(formater(e.target.value))}
+        onChange={(e) => setSaisie(saisieDe(e.target.value))}
         aria-invalid={invalide}
-        title={invalide ? "Cette date n’existe pas." : undefined}
+        aria-describedby={decrit}
+        title={invalide && !messageInvalide ? "Cette date n’existe pas." : undefined}
         className={`${champClasses} w-36 tabular-nums ${invalide ? "border-[#F2A7A0]" : ""}`}
       />
+      {invalide && messageInvalide && (
+        <p id={idErreur} className="mt-1.5 text-sm font-medium text-[#F2A7A0]">
+          {messageInvalide}
+        </p>
+      )}
       <input type="hidden" name={name} value={iso} />
     </>
   );
@@ -62,7 +98,18 @@ const heureValide = (saisie: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(saisie)
  * Date et heure en français (jj/mm/aaaa et hh:mm, 24 h), transmises au format AAAA-MM-JJTHH:MM,
  * comme le faisait <input type="datetime-local">.
  */
-export function ChampDateHeureFr({ id, name, valeur }: { id: string; name: string; valeur: string | null }) {
+export function ChampDateHeureFr({
+  id,
+  name,
+  valeur,
+  libelle,
+}: {
+  id: string;
+  name: string;
+  valeur: string | null;
+  /** Nom du champ (son étiquette) : les deux saisies en tirent un nom distinct, d'un champ à l'autre. */
+  libelle?: string;
+}) {
   const [date, setDate] = useState(valeur ? versFrancais(valeur.slice(0, 10)) : "");
   const [heure, setHeure] = useState(valeur ? valeur.slice(11, 16) : "");
   const iso = versIso(date);
@@ -82,7 +129,7 @@ export function ChampDateHeureFr({ id, name, valeur }: { id: string; name: strin
         value={date}
         onChange={(e) => setDate(formater(e.target.value))}
         aria-invalid={dateInvalide}
-        aria-label="Date (jj/mm/aaaa)"
+        aria-label={libelle ? `${libelle} — date (jj/mm/aaaa)` : "Date (jj/mm/aaaa)"}
         className={`${champClasses} w-36 tabular-nums ${dateInvalide ? "border-[#F2A7A0]" : ""}`}
       />
       <input
@@ -95,7 +142,7 @@ export function ChampDateHeureFr({ id, name, valeur }: { id: string; name: strin
         value={heure}
         onChange={(e) => setHeure(formaterHeure(e.target.value))}
         aria-invalid={heureInvalide}
-        aria-label="Heure (hh:mm, 24 h)"
+        aria-label={libelle ? `${libelle} — heure (hh:mm, 24 h)` : "Heure (hh:mm, 24 h)"}
         className={`${champClasses} w-24 tabular-nums ${heureInvalide ? "border-[#F2A7A0]" : ""}`}
       />
       <input type="hidden" name={name} value={iso && heureValide(heure) ? `${iso}T${heure}` : ""} />

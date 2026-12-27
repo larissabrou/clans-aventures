@@ -3,12 +3,14 @@
 import {
   boolean,
   customType,
+  date,
   index,
   integer,
   jsonb,
   pgEnum,
   pgSequence,
   pgTable,
+  primaryKey,
   serial,
   text,
   timestamp,
@@ -459,6 +461,300 @@ export const ancienMembres = pgTable(
   (t) => [index("anciens_membres_email_idx").on(t.email), index("anciens_membres_telephone_idx").on(t.telephone)],
 );
 
+// --- CLOVES : rencontres anonymes (voir docs/superpowers/specs/2026-12-25-cloves-design.md) ---
+
+export const genreCloves = pgEnum("genre_cloves", ["femme", "homme"]);
+export const statutEditionCloves = pgEnum("statut_edition_cloves", ["brouillon", "publiee", "archivee"]);
+export const statutParticipantCloves = pgEnum("statut_participant_cloves", [
+  "en_attente", // demande envoyée, profil pas encore étudié par l'équipe
+  "refuse",
+  "valide", // profil validé, participation pas encore réglée
+  "confirme", // participation payée : identifiant CLV attribué
+  "exclu",
+  "annule",
+]);
+
+/**
+ * Éditions CLOVES. Une seule est publiée à la fois (contrôle applicatif) ; ses dates fixent les phases
+ * (inscriptions, validation, sélection, échanges, choix final, rendez-vous : voir lib/cloves/regles.ts).
+ */
+export const clovesEditions = pgTable("cloves_editions", {
+  id: serial("id").primaryKey(),
+  titre: text("titre").notNull(),
+  accroche: text("accroche").notNull(),
+  description: text("description"),
+  rendezVousLe: horodatage("rendez_vous_le").notNull(),
+  // Fin du rendez-vous ; vide = rendez-vous + 6 h.
+  finLe: horodatage("fin_le"),
+  // Affiché seulement aux participants confirmés.
+  lieu: text("lieu"),
+  placesFemmes: integer("places_femmes").notNull().default(20),
+  placesHommes: integer("places_hommes").notNull().default(20),
+  // Âge contrôlé à la date du rendez-vous, bornes comprises.
+  ageMin: integer("age_min").notNull().default(25),
+  ageMax: integer("age_max").notNull().default(45),
+  // Prix en FCFA.
+  prixMembre: integer("prix_membre").notNull(),
+  prixNonMembre: integer("prix_non_membre").notNull(),
+  reglement: text("reglement").notNull(),
+  // Nombre maximal de profils sélectionnés par participant.
+  selectionsMax: integer("selections_max").notNull().default(5),
+  inscriptionsFermeesLe: horodatage("inscriptions_fermees_le").notNull(),
+  selectionOuverteLe: horodatage("selection_ouverte_le").notNull(),
+  matchsRevelesLe: horodatage("matchs_reveles_le").notNull(),
+  choixFinalOuvertLe: horodatage("choix_final_ouvert_le").notNull(),
+  choixFinalFermeLe: horodatage("choix_final_ferme_le").notNull(),
+  statut: statutEditionCloves("statut").notNull().default("brouillon"),
+  // Relevé des statistiques agrégées, écrit une seule fois par la purge J+90 (vide avant).
+  statistiquesFigees: jsonb("statistiques_figees"),
+  creeLe: horodatage("cree_le").notNull().defaultNow(),
+  modifieLe: horodatage("modifie_le").notNull().defaultNow(),
+});
+
+/** Affiche d'une édition, stockée en base comme les images des événements. */
+export const imagesEditionsCloves = pgTable("images_editions_cloves", {
+  editionId: integer("edition_id")
+    .primaryKey()
+    .references(() => clovesEditions.id, { onDelete: "cascade" }),
+  type: text("type").notNull(), // image/jpeg, image/png ou image/webp
+  donnees: octets("donnees").notNull(),
+  taille: integer("taille").notNull(),
+  // Sert aussi de version dans l'URL de l'image (cache du navigateur).
+  modifieLe: horodatage("modifie_le").notNull().defaultNow(),
+});
+
+/**
+ * Participants d'une édition (membre ou non-membre). L'identité réelle n'est visible que de
+ * l'administration ; entre participants, chacun n'est désigné que par son identifiant CLV.
+ */
+export const clovesParticipants = pgTable(
+  "cloves_participants",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    editionId: integer("edition_id")
+      .notNull()
+      .references(() => clovesEditions.id, { onDelete: "cascade" }),
+    // Fiche du membre inscrit (ou reconnu au paiement) ; vide pour un non-membre.
+    membreId: uuid("membre_id").references(() => membres.id, { onDelete: "set null" }),
+    // Fiche membre dont la session a fait l'inscription (Bon plan) : seule cette session membre ouvre l'espace
+    // CLOVES sans code. Jamais posée par le rattachement au paiement (même email ou même téléphone) : l'adresse
+    // d'une fiche n'est pas vérifiée, une adhésion faite avec l'email d'un autre n'ouvre donc pas son espace.
+    inscritParMembreId: uuid("inscrit_par_membre_id").references(() => membres.id, { onDelete: "set null" }),
+    prenom: text("prenom").notNull(),
+    nom: text("nom").notNull(),
+    email: text("email").notNull(), // minuscules
+    telephone: text("telephone").notNull(), // normalisé (2250707070707)
+    // AAAA-MM-JJ ; effacée par la purge J+90.
+    dateNaissance: date("date_naissance", { mode: "string" }),
+    genre: genreCloves("genre").notNull(),
+    interets: text("interets").array().notNull().default([]),
+    presentation: text("presentation"),
+    statut: statutParticipantCloves("statut").notNull().default("en_attente"),
+    // CLV-027, attribué à la confirmation du paiement.
+    identifiant: text("identifiant"),
+    motifRefus: text("motif_refus"),
+    motifExclusion: text("motif_exclusion"),
+    // Coordonnées masquées dans ses messages (signal pour l'administration).
+    masquages: integer("masquages").notNull().default(0),
+    reglementAccepteLe: horodatage("reglement_accepte_le").notNull(),
+    valideLe: horodatage("valide_le"),
+    confirmeLe: horodatage("confirme_le"),
+    exclureLe: horodatage("exclure_le"),
+    annuleLe: horodatage("annule_le"),
+    // Dernier email « nouveau message » : au plus un toutes les 6 heures.
+    dernierEmailMessageLe: horodatage("dernier_email_message_le"),
+    purgeLe: horodatage("purge_le"),
+    creeLe: horodatage("cree_le").notNull().defaultNow(),
+  },
+  // Les identifiants vides ne se gênent pas entre eux : l'identifiant n'est attribué qu'au paiement confirmé
+  // (et reste après une exclusion ou une annulation).
+  (t) => [
+    uniqueIndex("cloves_participants_identifiant_idx").on(t.editionId, t.identifiant),
+    index("cloves_participants_statut_idx").on(t.editionId, t.statut),
+    index("cloves_participants_email_idx").on(t.email),
+  ],
+);
+
+/** Paiements des participations CLOVES (références CLANS-CLV-…), séparés des sorties et des adhésions. */
+export const clovesPaiements = pgTable(
+  "cloves_paiements",
+  {
+    reference: text("reference").primaryKey(),
+    participantId: uuid("participant_id")
+      .notNull()
+      .references(() => clovesParticipants.id, { onDelete: "cascade" }),
+    editionId: integer("edition_id")
+      .notNull()
+      .references(() => clovesEditions.id, { onDelete: "cascade" }),
+    montant: integer("montant").notNull(),
+    // Tarif calculé au lancement du paiement.
+    tarif: text("tarif").$type<"membre" | "non_membre">().notNull(),
+    devise: text("devise").notNull(),
+    operateur: text("operateur").notNull(),
+    pays: text("pays").notNull(),
+    telephoneDebite: text("telephone_debite").notNull(),
+    statut: statutPaiement("statut").notNull().default("en_attente"),
+    derniereReponse: jsonb("derniere_reponse"),
+    // Paiement reçu sans place à attribuer (complet, déjà réglé…) : remboursé à la main.
+    aRembourser: boolean("a_rembourser").notNull().default(false),
+    motifRemboursement: text("motif_remboursement"),
+    creeLe: horodatage("cree_le").notNull().defaultNow(),
+    confirmeLe: horodatage("confirme_le"),
+  },
+  (t) => [index("cloves_paiements_edition_idx").on(t.editionId, t.statut)],
+);
+
+/** « Je choisis ce profil » : une sélection réciproque forme un match (pas de table de matchs). */
+export const clovesSelections = pgTable(
+  "cloves_selections",
+  {
+    id: serial("id").primaryKey(),
+    editionId: integer("edition_id")
+      .notNull()
+      .references(() => clovesEditions.id, { onDelete: "cascade" }),
+    auteurId: uuid("auteur_id")
+      .notNull()
+      .references(() => clovesParticipants.id, { onDelete: "cascade" }),
+    cibleId: uuid("cible_id")
+      .notNull()
+      .references(() => clovesParticipants.id, { onDelete: "cascade" }),
+    creeLe: horodatage("cree_le").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("cloves_selections_paire_idx").on(t.auteurId, t.cibleId)],
+);
+
+/** Blocages entre participants : la conversation se ferme dans les deux sens. */
+export const clovesBlocages = pgTable(
+  "cloves_blocages",
+  {
+    id: serial("id").primaryKey(),
+    editionId: integer("edition_id")
+      .notNull()
+      .references(() => clovesEditions.id, { onDelete: "cascade" }),
+    auteurId: uuid("auteur_id")
+      .notNull()
+      .references(() => clovesParticipants.id, { onDelete: "cascade" }),
+    cibleId: uuid("cible_id")
+      .notNull()
+      .references(() => clovesParticipants.id, { onDelete: "cascade" }),
+    creeLe: horodatage("cree_le").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("cloves_blocages_paire_idx").on(t.auteurId, t.cibleId)],
+);
+
+/** Messages entre participants ayant matché ; seul le texte masqué est conservé. */
+export const clovesMessages = pgTable(
+  "cloves_messages",
+  {
+    id: serial("id").primaryKey(),
+    editionId: integer("edition_id")
+      .notNull()
+      .references(() => clovesEditions.id, { onDelete: "cascade" }),
+    expediteurId: uuid("expediteur_id")
+      .notNull()
+      .references(() => clovesParticipants.id, { onDelete: "cascade" }),
+    destinataireId: uuid("destinataire_id")
+      .notNull()
+      .references(() => clovesParticipants.id, { onDelete: "cascade" }),
+    contenu: text("contenu").notNull(),
+    lu: boolean("lu").notNull().default(false),
+    creeLe: horodatage("cree_le").notNull().defaultNow(),
+  },
+  (t) => [index("cloves_messages_conversation_idx").on(t.expediteurId, t.destinataireId, t.creeLe)],
+);
+
+/** Signalements d'un participant (ou d'un de ses messages), traités par l'administration. */
+export const clovesSignalements = pgTable("cloves_signalements", {
+  id: serial("id").primaryKey(),
+  editionId: integer("edition_id")
+    .notNull()
+    .references(() => clovesEditions.id, { onDelete: "cascade" }),
+  // Message désigné (vide : la conversation entière est signalée).
+  messageId: integer("message_id").references(() => clovesMessages.id, { onDelete: "set null" }),
+  auteurId: uuid("auteur_id")
+    .notNull()
+    .references(() => clovesParticipants.id, { onDelete: "cascade" }),
+  cibleId: uuid("cible_id")
+    .notNull()
+    .references(() => clovesParticipants.id, { onDelete: "cascade" }),
+  motif: text("motif").notNull(),
+  creeLe: horodatage("cree_le").notNull().defaultNow(),
+  traiteLe: horodatage("traite_le"),
+  decision: text("decision"), // "exclu" | "classe"
+});
+
+/** Choix final de chaque participant (un seul, modifiable jusqu'à la fermeture du choix final). */
+export const clovesChoixFinaux = pgTable("cloves_choix_finaux", {
+  participantId: uuid("participant_id")
+    .primaryKey()
+    .references(() => clovesParticipants.id, { onDelete: "cascade" }),
+  editionId: integer("edition_id")
+    .notNull()
+    .references(() => clovesEditions.id, { onDelete: "cascade" }),
+  cibleId: uuid("cible_id")
+    .notNull()
+    .references(() => clovesParticipants.id, { onDelete: "cascade" }),
+  modifieLe: horodatage("modifie_le").notNull().defaultNow(),
+});
+
+/** Duos (choix finaux réciproques), figés à la fermeture du choix final. */
+export const clovesDuos = pgTable(
+  "cloves_duos",
+  {
+    id: serial("id").primaryKey(),
+    editionId: integer("edition_id")
+      .notNull()
+      .references(() => clovesEditions.id, { onDelete: "cascade" }),
+    femmeId: uuid("femme_id")
+      .notNull()
+      .references(() => clovesParticipants.id, { onDelete: "cascade" }),
+    hommeId: uuid("homme_id")
+      .notNull()
+      .references(() => clovesParticipants.id, { onDelete: "cascade" }),
+    creeLe: horodatage("cree_le").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("cloves_duos_femme_idx").on(t.femmeId), uniqueIndex("cloves_duos_homme_idx").on(t.hommeId)],
+);
+
+/**
+ * Sessions de l'espace CLOVES ouvertes par code email (tout participant, membre ou non ; un membre connecté entre
+ * aussi par sa session membre).
+ */
+export const clovesSessions = pgTable(
+  "cloves_sessions",
+  {
+    // Empreinte SHA-256 du jeton du cookie, comme pour les sessions des membres.
+    id: text("id").primaryKey(),
+    email: text("email").notNull(),
+    expireLe: horodatage("expire_le").notNull(),
+    creeLe: horodatage("cree_le").notNull().defaultNow(),
+  },
+  (t) => [index("cloves_sessions_email_idx").on(t.email)],
+);
+
+/** Exclusions prononcées : liste durable, jamais purgée, rappelée à l'admin lors des validations suivantes. */
+export const clovesExclusions = pgTable("cloves_exclusions", {
+  id: serial("id").primaryKey(),
+  editionId: integer("edition_id").references(() => clovesEditions.id, { onDelete: "set null" }),
+  email: text("email").notNull(),
+  telephone: text("telephone").notNull(),
+  motif: text("motif").notNull(),
+  creeLe: horodatage("cree_le").notNull().defaultNow(),
+});
+
+/** Tâches de phase déjà faites pour une édition (emails, annulations, duos, purge) : une seule fois chacune. */
+export const clovesTachesFaites = pgTable(
+  "cloves_taches_faites",
+  {
+    editionId: integer("edition_id")
+      .notNull()
+      .references(() => clovesEditions.id, { onDelete: "cascade" }),
+    cle: text("cle").notNull(),
+    faiteLe: horodatage("faite_le").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.editionId, t.cle] })],
+);
+
 export type Membre = typeof membres.$inferSelect;
 export type Administrateur = typeof administrateurs.$inferSelect;
 export type Clan = typeof clans.$inferSelect;
@@ -469,3 +765,5 @@ export type TypeMessage = typeof typesMessages.$inferSelect;
 export type MessageBienvenue = typeof messagesBienvenue.$inferSelect;
 export type ModeleMessage = typeof modelesMessages.$inferSelect;
 export type Message = typeof messages.$inferSelect;
+export type GenreCloves = (typeof genreCloves.enumValues)[number];
+export type StatutParticipant = (typeof statutParticipantCloves.enumValues)[number];

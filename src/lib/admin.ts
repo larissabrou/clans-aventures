@@ -104,13 +104,21 @@ export async function verifierAdmin(role?: "super_admin"): Promise<AdminConnecte
   return admin;
 }
 
-/** Lien « Administration » dans l'espace membre : un compte admin actif existe pour cet email. */
-export async function aUnCompteAdmin(email: string): Promise<boolean> {
+/**
+ * Lien « Administration » dans l'espace membre : un compte admin actif existe pour cet email.
+ * `memeDesactive` : un compte désactivé compte aussi (CLOVES : il peut être réactivé à tout moment).
+ */
+export async function aUnCompteAdmin(email: string, { memeDesactive = false } = {}): Promise<boolean> {
   if (estSuperAdminParVariable(email)) return true;
   const [admin] = await db
     .select({ id: administrateurs.id })
     .from(administrateurs)
-    .where(and(eq(administrateurs.email, email.toLowerCase()), eq(administrateurs.actif, true)))
+    .where(
+      and(
+        eq(administrateurs.email, email.toLowerCase()),
+        memeDesactive ? undefined : eq(administrateurs.actif, true),
+      ),
+    )
     .limit(1);
   return Boolean(admin);
 }

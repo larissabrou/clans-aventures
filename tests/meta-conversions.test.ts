@@ -41,7 +41,13 @@ describe("donneesEvenementMeta", () => {
 
   it("n'ajoute pas de montant à une inscription", () => {
     const donnees = donneesEvenementMeta({ ...achat, nom: "CompleteRegistration", montant: undefined });
-    expect(donnees.custom_data).toEqual({ content_name: "Adhésion CLANS" });
+    // custom_data n'existe pas dans tous les cas du type renvoyé : toHaveProperty compare comme toEqual.
+    expect(donnees).toHaveProperty("custom_data", { content_name: "Adhésion CLANS" });
+  });
+
+  it("CLOVES : seulement l'identifiant externe quand la personne n'a ni email, ni téléphone, ni nom", () => {
+    const donnees = donneesEvenementMeta({ ...achat, personne: { idExterne: "participant-1" }, contenu: "Expérience CLANS" });
+    expect(donnees.user_data).toEqual({ external_id: [sha256("participant-1")] });
   });
 });
 

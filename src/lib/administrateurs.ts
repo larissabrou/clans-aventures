@@ -1,6 +1,7 @@
 import "server-only";
 import { and, asc, eq, ne } from "drizzle-orm";
 import { estSuperAdminParVariable, type AdminConnecte, type Role } from "./admin";
+import { participeACloves } from "./cloves/participants";
 import { db } from "./db";
 import { administrateurs, sessionsAdmin } from "./db/schema";
 import { programmerNotification } from "./jobs";
@@ -24,6 +25,13 @@ export async function creerAdministrateur(donnees: { prenom: string; nom: string
   const email = donnees.email.toLowerCase();
   const [existant] = await db.select({ id: administrateurs.id }).from(administrateurs).where(eq(administrateurs.email, email)).limit(1);
   if (existant) throw new ErreurAdministrateur("Un administrateur utilise déjà cet email.");
+  // L'admin voit l'identité des inscrits CLOVES : un participant d'une édition en cours relierait leurs CLV à
+  // leurs noms (spec 5.11). Un compte existant n'est pas concerné : son email ne peut pas s'inscrire.
+  if (await participeACloves(email)) {
+    throw new ErreurAdministrateur(
+      "Cette adresse email participe à une édition CLOVES en cours : le compte pourra être créé après son rendez-vous.",
+    );
+  }
 
   const motDePasse = genererMotDePasse();
   await db.insert(administrateurs).values({ ...donnees, email, motDePasseHash: hacherMotDePasse(motDePasse) });

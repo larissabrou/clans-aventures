@@ -3,7 +3,7 @@ import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
-import { and, count, desc, eq, gt, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, lt, sql } from "drizzle-orm";
 import { db } from "./db";
 import { codesConnexion, membres, sessions, type Membre } from "./db/schema";
 import { enProduction, secretAuth } from "./env";
@@ -89,64 +89,82 @@ const membreParEmail = async (email: string) => {
 /**
  * Crée un code à 6 chiffres pour cet identifiant (l'email du membre, ou « admin:<email> »
  * pour l'administration), avec limites anti-abus. Le code n'est conservé que signé.
+ * Les demandes simultanées pour un même identifiant passent l'une après l'autre (verrou de
+ * transaction) : un seul code émis, les autres reçoivent le message d'attente.
  */
 export async function emettreCode(
   identifiant: string,
 ): Promise<{ ok: true; code: string } | { ok: false; message: string }> {
-  const ilYaUneHeure = new Date(Date.now() - 3600 * 1000);
-  const [{ total }] = await db
-    .select({ total: count() })
-    .from(codesConnexion)
-    .where(and(eq(codesConnexion.email, identifiant), gt(codesConnexion.creeLe, ilYaUneHeure)));
-  if (total >= CODES_MAX_PAR_HEURE) {
-    return { ok: false, message: "Trop de demandes. Réessaie dans une heure." };
-  }
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"code:" + identifiant}))`);
 
-  const [dernier] = await db
-    .select({ creeLe: codesConnexion.creeLe })
-    .from(codesConnexion)
-    .where(eq(codesConnexion.email, identifiant))
-    .orderBy(desc(codesConnexion.creeLe))
-    .limit(1);
-  if (dernier && Date.now() - dernier.creeLe.getTime() < DELAI_ENTRE_CODES_SECONDES * 1000) {
-    return { ok: false, message: "Un code vient d’être envoyé. Patiente une minute avant d’en redemander un." };
-  }
+    const ilYaUneHeure = new Date(Date.now() - 3600 * 1000);
+    const [{ total }] = await tx
+      .select({ total: count() })
+      .from(codesConnexion)
+      .where(and(eq(codesConnexion.email, identifiant), gt(codesConnexion.creeLe, ilYaUneHeure)));
+    if (total >= CODES_MAX_PAR_HEURE) {
+      return { ok: false, message: "Trop de demandes. Réessaie dans une heure." } as const;
+    }
 
-  const code = randomInt(0, 1_000_000).toString().padStart(6, "0");
-  await db.insert(codesConnexion).values({
-    email: identifiant,
-    empreinte: empreinteCode(identifiant, code),
-    expireLe: new Date(Date.now() + DUREE_CODE_MINUTES * 60 * 1000),
+    const [dernier] = await tx
+      .select({ creeLe: codesConnexion.creeLe })
+      .from(codesConnexion)
+      .where(eq(codesConnexion.email, identifiant))
+      .orderBy(desc(codesConnexion.creeLe))
+      .limit(1);
+    if (dernier && Date.now() - dernier.creeLe.getTime() < DELAI_ENTRE_CODES_SECONDES * 1000) {
+      return {
+        ok: false,
+        message: "Un code vient d’être envoyé. Patiente une minute avant d’en redemander un.",
+      } as const;
+    }
+
+    const code = randomInt(0, 1_000_000).toString().padStart(6, "0");
+    await tx.insert(codesConnexion).values({
+      email: identifiant,
+      empreinte: empreinteCode(identifiant, code),
+      // Heure de l'émission, pas celle du début de la transaction (now()) : le délai entre deux codes
+      // se compte à partir d'elle, même après une attente du verrou.
+      creeLe: new Date(),
+      expireLe: new Date(Date.now() + DUREE_CODE_MINUTES * 60 * 1000),
+    });
+    return { ok: true, code } as const;
   });
-  return { ok: true, code };
 }
 
 /**
  * Vérifie le dernier code émis pour cet identifiant et les détruit tous s'il est bon.
- * Faux, expiré ou trop d'essais : false.
+ * Faux, expiré ou trop d'essais : false. Chaque essai est compté avant la comparaison, par une mise
+ * à jour conditionnelle : des essais simultanés comptent tous, et aucun ne passe au-delà du maximum.
+ * Un bon code ne sert qu'une fois, même présenté deux fois en même temps : seul l'appel qui le
+ * détruit l'emporte.
  */
 export async function validerCode(identifiant: string, code: string): Promise<boolean> {
   const [dernier] = await db
-    .select()
+    .select({ id: codesConnexion.id, empreinte: codesConnexion.empreinte })
     .from(codesConnexion)
     .where(and(eq(codesConnexion.email, identifiant), gt(codesConnexion.expireLe, new Date())))
     .orderBy(desc(codesConnexion.creeLe))
     .limit(1);
+  if (!dernier) return false;
 
-  if (!dernier || dernier.tentatives >= ESSAIS_MAX_PAR_CODE) return false;
+  const [essai] = await db
+    .update(codesConnexion)
+    .set({ tentatives: sql`${codesConnexion.tentatives} + 1` })
+    .where(and(eq(codesConnexion.id, dernier.id), lt(codesConnexion.tentatives, ESSAIS_MAX_PAR_CODE)))
+    .returning({ id: codesConnexion.id });
+  if (!essai) return false; // trop d'essais (ou code déjà consommé)
 
   const attendue = Buffer.from(dernier.empreinte);
   const recue = Buffer.from(empreinteCode(identifiant, code));
-  if (!timingSafeEqual(attendue, recue)) {
-    await db
-      .update(codesConnexion)
-      .set({ tentatives: dernier.tentatives + 1 })
-      .where(eq(codesConnexion.id, dernier.id));
-    return false;
-  }
+  if (!timingSafeEqual(attendue, recue)) return false;
 
-  await db.delete(codesConnexion).where(eq(codesConnexion.email, identifiant));
-  return true;
+  const detruits = await db
+    .delete(codesConnexion)
+    .where(eq(codesConnexion.email, identifiant))
+    .returning({ id: codesConnexion.id });
+  return detruits.some((detruit) => detruit.id === dernier.id);
 }
 
 export async function envoyerCodeConnexion(email: string): Promise<ResultatDemandeCode> {

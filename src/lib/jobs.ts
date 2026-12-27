@@ -6,11 +6,13 @@ import { envoyerNotification, type Notification } from "./notifications";
 // Sert aux envois différés (« quelques heures après l'adhésion ») et réessaie en cas d'échec.
 
 export const FILE_NOTIFICATIONS = "notifications";
-/** Relecture des paiements de sorties restés en attente (webhook perdu, page fermée). */
+/** Relecture des paiements de sorties et CLOVES restés en attente (webhook perdu, page fermée). */
 export const FILE_RELECTURE_SORTIES = "relecture-paiements-sorties";
+/** Tâches CLOVES liées au calendrier des éditions (src/lib/cloves/taches.ts). */
+export const FILE_CLOVES = "cloves-phases";
 
 /** Messages programmables (les codes de vérification, eux, partent immédiatement sans file). */
-export type TacheNotification = Exclude<Notification, { modele: "code" | "code-admin" }>;
+export type TacheNotification = Exclude<Notification, { modele: "code" | "code-admin" | "cloves-code" }>;
 
 // En développement, des travailleurs pg-boss actifs dans le serveur `next dev` font recharger
 // les pages en boucle. Les tâches y sont donc exécutées tout de suite, sans file ni délai.
@@ -26,6 +28,7 @@ export function boss(): Promise<PgBoss> {
     await instance.start();
     await instance.createQueue(FILE_NOTIFICATIONS, { retryLimit: 5, retryDelay: 60, retryBackoff: true });
     await instance.createQueue(FILE_RELECTURE_SORTIES);
+    await instance.createQueue(FILE_CLOVES);
     return instance;
   })().catch((erreur) => {
     globalPourBoss.bossClans = undefined; // on retentera au prochain appel
@@ -61,13 +64,35 @@ export async function demarrerTravailleurs(): Promise<boolean> {
     }
   });
 
-  // Toutes les 5 minutes : paiements de sorties en attente depuis moins de 24 h, revérifiés
-  // auprès de la passerelle (import différé : lib/sorties utilise lui-même cette file).
+  // Toutes les 5 minutes : paiements de sorties et CLOVES en attente depuis moins de 24 h, revérifiés
+  // auprès de la passerelle (imports différés : lib/sorties et lib/cloves utilisent eux-mêmes cette file).
+  // Chaque circuit est relu à part : une panne de l'un n'empêche pas la relecture de l'autre.
   await instance.schedule(FILE_RELECTURE_SORTIES, "*/5 * * * *");
   await instance.work(FILE_RELECTURE_SORTIES, async () => {
-    const { relancerPaiementsSortiesEnAttente } = await import("./paiement/suivi-sorties");
-    const relus = await relancerPaiementsSortiesEnAttente();
-    if (relus > 0) console.info(`Sorties : ${relus} paiement(s) en attente relu(s)`);
+    try {
+      const { relancerPaiementsSortiesEnAttente } = await import("./paiement/suivi-sorties");
+      const relus = await relancerPaiementsSortiesEnAttente();
+      if (relus > 0) console.info(`Sorties : ${relus} paiement(s) en attente relu(s)`);
+    } catch (erreur) {
+      console.error("Sorties : relecture des paiements en attente impossible", erreur);
+    }
+
+    try {
+      const { relancerPaiementsClovesEnAttente } = await import("./paiement/suivi-cloves");
+      const relusCloves = await relancerPaiementsClovesEnAttente();
+      if (relusCloves > 0) console.info(`CLOVES : ${relusCloves} paiement(s) en attente relu(s)`);
+    } catch (erreur) {
+      console.error("CLOVES : relecture des paiements en attente impossible", erreur);
+    }
+  });
+
+  // Toutes les 15 minutes : tâches CLOVES arrivées à échéance (annulation des inscriptions non réglées à
+  // l'ouverture de la sélection…), chacune une seule fois par édition (import différé, comme ci-dessus).
+  await instance.schedule(FILE_CLOVES, "*/15 * * * *");
+  await instance.work(FILE_CLOVES, async () => {
+    const { avancerEditionsCloves } = await import("./cloves/taches");
+    const faites = await avancerEditionsCloves(new Date());
+    if (faites.length > 0) console.info(`CLOVES : tâche(s) faite(s) : ${faites.join(", ")}`);
   });
   return true;
 }

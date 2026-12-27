@@ -1,8 +1,13 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Suspense } from "react";
+import { CarteCloves } from "@/components/cloves/carte-cloves";
 import { ListeSorties } from "@/components/sorties/liste-sorties";
 import { aUnCompteAdmin } from "@/lib/admin";
 import { exigerMembre } from "@/lib/auth";
+import { dateImageEdition, editionPubliee, urlImageEdition } from "@/lib/cloves/editions";
+import { etatEspace, phaseEdition } from "@/lib/cloves/regles";
+import { participantConnecte } from "@/lib/cloves/sessions";
 import { bonsPlans } from "@/lib/evenements";
 import { tableauDeBord } from "@/lib/membres";
 import { lireParametresSorties, versAffichage } from "@/lib/sorties-affichage";
@@ -23,10 +28,30 @@ export default function BonPlanPage({ searchParams }: PageProps<"/espace-membre/
 
 async function BonPlan({ searchParams }: Pick<PageProps<"/espace-membre/bon-plan">, "searchParams">) {
   const connecte = await exigerMembre(); // renvoie vers /connexion si besoin
+  await connection(); // la phase de l'édition CLOVES dépend de l'heure de la requête
   // Le tableau de bord fournit aussi les messages du badge « non lus » du menu.
-  const [donnees, plans, parametres] = await Promise.all([tableauDeBord(connecte), bonsPlans(connecte.id), searchParams]);
+  const [donnees, plans, parametres, edition] = await Promise.all([
+    tableauDeBord(connecte),
+    bonsPlans(connecte.id),
+    searchParams,
+    editionPubliee(),
+  ]);
   const { nomComplet, initiales } = identite(donnees.membre.prenom, donnees.membre.nom);
   const { selection, retour } = lireParametresSorties(parametres);
+
+  // Carte CLOVES pendant toute l'aventure de l'édition publiée, pas seulement pendant les inscriptions.
+  const maintenant = new Date();
+  const phase = edition ? phaseEdition(edition, maintenant) : null;
+  const enCours = phase !== null && phase !== "a_venir" && phase !== "terminee";
+  // Après le rendez-vous, l'espace reste consultable 30 jours en lecture seule : Bon plan en reste l'accès direct.
+  const consultable = edition !== null && phase === "terminee" && etatEspace(edition, maintenant) === "lecture_seule";
+  const [imageCloves, participation] = edition && (enCours || consultable)
+    ? await Promise.all([dateImageEdition(edition.id).then((date) => urlImageEdition(edition.id, date)), participantConnecte()])
+    : [null, null];
+  // « Mon espace CLOVES » seulement pour un membre inscrit à cette édition : les autres n'y trouveraient rien.
+  const lienEspaceCloves = edition !== null && participation?.editionId === edition.id;
+  // Une fois l'édition terminée, la carte ne reste que pour ses inscrits, le temps de la lecture seule.
+  const cloves = enCours || (consultable && lienEspaceCloves) ? edition : null;
 
   const sorties = plans.map((plan) => ({
     ...versAffichage(plan),
@@ -50,6 +75,12 @@ async function BonPlan({ searchParams }: Pick<PageProps<"/espace-membre/bon-plan
               Campings, excursions et activités culturelles à venir : choisis ta prochaine aventure.
             </p>
           </div>
+
+          {cloves && (
+            <div className="mb-8">
+              <CarteCloves edition={cloves} imageUrl={imageCloves} niveauTitre="h2" lienEspace={lienEspaceCloves} />
+            </div>
+          )}
 
           {sorties.length === 0 ? (
             <p className="rounded-2xl border border-white p-6 text-sm text-white/70">

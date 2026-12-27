@@ -1,8 +1,14 @@
 // Webhook du Payment Gateway (AggregPay), à déclarer sur la fiche partenaire :
 // POST https://clans-aventures.com/webhooks/payment
 import { NextResponse } from "next/server";
-import { PREFIXE_REFERENCE, PREFIXE_REFERENCE_SORTIE, signatureValide } from "@/lib/paiement/gateway";
+import {
+  PREFIXE_REFERENCE,
+  PREFIXE_REFERENCE_CLOVES,
+  PREFIXE_REFERENCE_SORTIE,
+  signatureValide,
+} from "@/lib/paiement/gateway";
 import { suivrePaiement } from "@/lib/paiement/suivi";
+import { suivrePaiementCloves } from "@/lib/paiement/suivi-cloves";
 import { suivrePaiementSortie } from "@/lib/paiement/suivi-sorties";
 
 export async function POST(request: Request) {
@@ -27,12 +33,15 @@ export async function POST(request: Request) {
   if (!orderId) {
     return NextResponse.json({ message: "order_id manquant" }, { status: 400 });
   }
-  // Adhésion (CLANS-ADH-…) ou place à une sortie (CLANS-EVT-…) : chacun a son propre suivi.
+  // Adhésion (CLANS-ADH-…), place à une sortie (CLANS-EVT-…) ou participation CLOVES (CLANS-CLV-…) :
+  // chacun a son propre suivi.
   const suivre = orderId.startsWith(PREFIXE_REFERENCE)
     ? suivrePaiement
     : orderId.startsWith(PREFIXE_REFERENCE_SORTIE)
       ? suivrePaiementSortie
-      : null;
+      : orderId.startsWith(PREFIXE_REFERENCE_CLOVES)
+        ? suivrePaiementCloves
+        : null;
   if (!suivre) {
     console.warn("Webhook AggregPay : référence inconnue", { orderId });
     return NextResponse.json({ received: true, found: false });
