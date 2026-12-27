@@ -2,14 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { CalendarHeart, HeartHandshake, LoaderCircle, Sparkles, UserRoundSearch } from "lucide-react";
+import { ChevronRight, HeartHandshake, LoaderCircle, Sparkles, UserRoundSearch } from "lucide-react";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
+import { AfficheCloves, CLASSE_BOUTON_OR, horaireAffiche } from "@/components/cloves/affiche-cloves";
 import { TexteAvecLiens } from "@/components/texte-avec-liens";
 import { formatFcfa } from "@/lib/adhesion";
 import { dateImageEdition, editionPubliee, placesRestantes, urlImageEdition } from "@/lib/cloves/editions";
 import { phaseEdition } from "@/lib/cloves/regles";
-import { formaterDateHeure } from "@/lib/membres";
 
 export const metadata: Metadata = {
   title: "CLOVES",
@@ -42,8 +42,8 @@ export default function ClovesPage() {
   return (
     <>
       <SiteHeader fond="sombre" />
-      <main className="flex-1 bg-linear-to-b from-black to-charbon px-4 pt-32 pb-20 text-ivoire sm:px-9">
-        <div className="mx-auto w-full max-w-3xl">
+      <main className="flex-1 bg-linear-to-b from-black to-charbon px-4 pt-28 pb-20 text-ivoire sm:px-9">
+        <div className="mx-auto w-full max-w-4xl">
           <Suspense
             fallback={
               <div className="flex justify-center py-20 text-ivoire/60">
@@ -71,15 +71,19 @@ async function PresentationCloves() {
 
   if (!edition) {
     return (
-      <div className="py-12 text-center">
-        <p className="text-[0.65rem] font-semibold tracking-[3px] text-sable uppercase">Une expérience signée CLANS</p>
-        <h1 className="mt-3 font-titre text-[clamp(3.5rem,12vw,6rem)] leading-none font-semibold tracking-[0.15em] text-sable">
-          CLOVES
-        </h1>
-        <p className="mx-auto mt-6 max-w-md leading-7 text-ivoire/75">
-          La prochaine édition de CLOVES se prépare. Reviens très vite !
-        </p>
-      </div>
+      <AfficheCloves
+        imageUrl={null}
+        titre="CLOVES"
+        accroche="Là où les belles histoires commencent."
+        horaire={null}
+        participants={null}
+        action={
+          <p className="mx-auto max-w-md leading-7 text-ivoire/80">
+            La prochaine édition de CLOVES se prépare. Reviens très vite !
+          </p>
+        }
+        conditions={<span>Sur validation du profil</span>}
+      />
     );
   }
 
@@ -89,52 +93,37 @@ async function PresentationCloves() {
 
   return (
     <article className="text-center">
-      {imageUrl && (
-        // eslint-disable-next-line @next/next/no-img-element -- image servie par /api (stockée en base)
-        <img
-          src={imageUrl}
-          alt={`Affiche CLOVES — ${edition.titre}`}
-          className="mx-auto mb-10 w-full max-w-md rounded-2xl shadow-[0_30px_80px_rgba(0,0,0,0.5)] ring-1 ring-sable/40"
-        />
-      )}
-
-      <p className="text-[0.65rem] font-semibold tracking-[3px] text-sable uppercase">Une expérience signée CLANS</p>
-      <h1 className="mt-3 font-titre text-[clamp(3.5rem,12vw,6rem)] leading-none font-semibold tracking-[0.15em] text-sable">
-        CLOVES
-      </h1>
-      <p className="mt-4 font-titre text-2xl text-ivoire/90 italic sm:text-3xl">{edition.accroche}</p>
-      <p className="mt-6 inline-flex items-center gap-2 text-sm font-semibold tracking-[1px] uppercase">
-        <CalendarHeart className="size-4 text-sable" strokeWidth={1.75} />
-        {formaterDateHeure(edition.rendezVousLe)}
-      </p>
-      <p className="mx-auto mt-6 max-w-xl leading-8 text-ivoire/80">
-        {edition.placesFemmes + edition.placesHommes} participants. Des inconnus. Des affinités. Et peut-être le début
-        d’une belle histoire.
-      </p>
-
-      <div className="mt-8">
-        {inscriptionsOuvertes ? (
-          <Link
-            href="/cloves/inscription"
-            className="inline-flex items-center justify-center rounded-full bg-sable px-9 py-4 text-sm font-bold tracking-[2px] text-charbon uppercase shadow-[0_10px_40px_rgba(217,194,154,0.25)] transition duration-300 hover:-translate-y-1 hover:bg-ivoire"
-          >
-            Tenter l’expérience
-            <span className="ml-3 text-xl" aria-hidden>
-              →
+      <AfficheCloves
+        imageUrl={imageUrl}
+        titre={edition.titre}
+        accroche={edition.accroche}
+        horaire={horaireAffiche(edition.rendezVousLe, edition.finLe)}
+        participants={edition.placesFemmes + edition.placesHommes}
+        action={
+          inscriptionsOuvertes ? (
+            <Link href="/cloves/inscription" className={CLASSE_BOUTON_OR}>
+              Tenter l’expérience
+              <ChevronRight className="size-6" strokeWidth={2.5} aria-hidden />
+            </Link>
+          ) : (
+            <p className="inline-block rounded-full border border-[#e3c582]/60 px-6 py-3 text-sm text-[#e3c582]">
+              Les inscriptions sont closes pour cette édition.
+            </p>
+          )
+        }
+        conditions={
+          <>
+            <span>
+              De {edition.ageMin} à {edition.ageMax} ans
             </span>
-          </Link>
-        ) : (
-          <p className="inline-block rounded-full border border-sable/50 px-6 py-3 text-sm text-sable">
-            Les inscriptions sont closes pour cette édition.
-          </p>
-        )}
-      </div>
-      <p className="mt-4 text-xs tracking-[2px] text-ivoire/60 uppercase">
-        De {edition.ageMin} à {edition.ageMax} ans · Sur validation du profil
-      </p>
+            <span aria-hidden className="hidden h-4 w-px bg-[#e3c582]/60 sm:block" />
+            <span>Sur validation du profil</span>
+          </>
+        }
+      />
 
       {/* TARIFS ET PLACES RESTANTES (par genre) */}
-      <div className="mt-12 grid gap-4 text-left sm:grid-cols-2">
+      <div className="mx-auto mt-12 grid max-w-3xl gap-4 text-left sm:grid-cols-2">
         <div className="rounded-2xl border border-sable/40 p-5">
           <p className="text-[0.65rem] font-semibold tracking-[2px] text-sable uppercase">Tarifs</p>
           <p className="mt-2 text-sm">

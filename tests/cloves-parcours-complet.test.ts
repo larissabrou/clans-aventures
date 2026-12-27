@@ -1590,7 +1590,7 @@ describe("Parcours complet d'une édition CLOVES", () => {
     expect((await relireEdition(edition.id)).statut).toBe("archivee");
     expect((await editionPubliee())?.id).toBe(editionB.id);
     // (La page publique ne montre pas le titre : la date du rendez-vous de l'édition suivante.)
-    expect(await pagePublique()).toContain("10 juillet 2027 — 18:00");
+    expect(await pagePublique()).toContain("10 juillet 2027");
     enAdmin();
     expect(await actionArchiverEditionCloves(null, formulaire({ id: String(edition.id) }))).toEqual({
       ok: false,

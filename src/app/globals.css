@@ -64,3 +64,10 @@ body {
   background: var(--color-charbon);
   color: #ffffff;
 }
+
+/* Texte doré en dégradé (affiche CLOVES). */
+@utility texte-or {
+  background-image: linear-gradient(180deg, #f6e2a8 0%, #e2b45a 50%, #9c7028 100%);
+  background-clip: text;
+  color: transparent;
+}
