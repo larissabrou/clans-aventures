@@ -34,6 +34,7 @@ import {
   sessions,
   sessionsAdmin,
 } from "@/lib/db/schema";
+import { horaireAffiche } from "@/components/cloves/affiche-cloves";
 import { formaterDateHeure } from "@/lib/membres";
 import { creerBaseDeTest, viderBase, type BaseDeTest } from "./setup/db";
 import { creerEditionCloves, creerMembre, creerParticipantCloves } from "./setup/fabriques";
@@ -919,7 +920,7 @@ describe("archivage et publication", () => {
     const html = await pagePublique();
     expect(html).toContain("La prochaine édition de CLOVES se prépare.");
     expect(html).not.toContain("Édition secrète de janvier");
-    expect(html).not.toContain(formaterDateHeure(e.rendezVousLe));
+    expect(html).not.toContain(horaireAffiche(e.rendezVousLe, null).date);
   });
 
   it("champs ajoutés au formulaire de création (statut, relevé) : ignorés, l'édition naît en brouillon sans relevé", async () => {
@@ -1071,7 +1072,9 @@ describe("page publique /cloves en fin d'aventure", () => {
     const h = await homme(e.id, "CLV-528", YAO);
     await futurDuo(f, h);
     const html = await pagePublique();
-    expect(html).toContain(formaterDateHeure(e.rendezVousLe));
+    const { date, heure } = horaireAffiche(e.rendezVousLe, e.finLe);
+    expect(html).toContain(date);
+    expect(html).toContain(heure);
     for (const valeur of ["Riviera Golf", "CLV-", "Duo", ...Object.values(AMA), ...Object.values(YAO)]) {
       expect(html).not.toContain(valeur);
     }
