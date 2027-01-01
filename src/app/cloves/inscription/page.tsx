@@ -44,12 +44,16 @@ async function InscriptionCloves() {
   await connection(); // la phase dépend de l'heure de la requête : jamais prérendue
   const [edition, membre] = await Promise.all([editionPubliee(), membreConnecte()]);
 
-  if (!edition || phaseEdition(edition, new Date()) !== "inscriptions") {
+  const phase = edition ? phaseEdition(edition, new Date()) : null;
+  if (!edition || phase !== "inscriptions") {
+    const ouverture = phase === "a_venir" ? edition?.inscriptionsOuvertesLe : null;
     return (
       <div className="py-12 text-center">
         <p className="text-[0.65rem] font-semibold tracking-[3px] text-sable uppercase">CLOVES</p>
         <p className="mx-auto mt-4 max-w-md leading-7 text-ivoire/80">
-          Les inscriptions à CLOVES sont fermées pour le moment.
+          {ouverture
+            ? `Les inscriptions à CLOVES ouvrent le ${formaterDateHeure(ouverture)}.`
+            : "Les inscriptions à CLOVES sont fermées pour le moment."}
         </p>
         <Link
           href="/cloves"

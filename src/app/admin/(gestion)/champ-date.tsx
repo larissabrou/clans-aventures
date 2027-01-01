@@ -103,10 +103,13 @@ export function ChampDateHeureFr({
   name,
   valeur,
   libelle,
+  facultatif = false,
 }: {
   id: string;
   name: string;
   valeur: string | null;
+  /** Champ facultatif : date et heure peuvent rester vides toutes les deux. */
+  facultatif?: boolean;
   /** Nom du champ (son étiquette) : les deux saisies en tirent un nom distinct, d'un champ à l'autre. */
   libelle?: string;
 }) {
@@ -125,7 +128,7 @@ export function ChampDateHeureFr({
         autoComplete="off"
         placeholder="jj/mm/aaaa"
         maxLength={10}
-        required
+        required={!facultatif || heure !== ""}
         value={date}
         onChange={(e) => setDate(formater(e.target.value))}
         aria-invalid={dateInvalide}
@@ -138,7 +141,7 @@ export function ChampDateHeureFr({
         autoComplete="off"
         placeholder="hh:mm"
         maxLength={5}
-        required
+        required={!facultatif || date !== ""}
         value={heure}
         onChange={(e) => setHeure(formaterHeure(e.target.value))}
         aria-invalid={heureInvalide}

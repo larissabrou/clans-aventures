@@ -18,6 +18,7 @@ export type Phase =
 export type CalendrierEdition = Pick<
   EditionCloves,
   | "statut"
+  | "inscriptionsOuvertesLe"
   | "inscriptionsFermeesLe"
   | "selectionOuverteLe"
   | "matchsRevelesLe"
@@ -28,6 +29,7 @@ export type CalendrierEdition = Pick<
 >;
 
 export type ChampDateEdition =
+  | "inscriptionsOuvertesLe"
   | "inscriptionsFermeesLe"
   | "selectionOuverteLe"
   | "matchsRevelesLe"
@@ -36,16 +38,22 @@ export type ChampDateEdition =
   | "rendezVousLe"
   | "finLe";
 
-/** Dates d'une édition, dans l'ordre du calendrier (formulaire et tableau de bord de l'admin). */
+/**
+ * Dates d'une édition, dans l'ordre du calendrier (formulaire et tableau de bord de l'admin). La fin du
+ * rendez-vous (`finLe`) n'est plus saisie : vide, elle vaut rendez-vous + 6 h (finRendezVous).
+ */
 export const DATES_EDITION: readonly { champ: ChampDateEdition; libelle: string }[] = [
+  { champ: "inscriptionsOuvertesLe", libelle: "Début des enregistrements" },
   { champ: "inscriptionsFermeesLe", libelle: "Fin des inscriptions" },
   { champ: "selectionOuverteLe", libelle: "Ouverture de la sélection" },
   { champ: "matchsRevelesLe", libelle: "Révélation des matchs" },
   { champ: "choixFinalOuvertLe", libelle: "Ouverture du choix final" },
   { champ: "choixFinalFermeLe", libelle: "Fermeture du choix final" },
   { champ: "rendezVousLe", libelle: "Rendez-vous" },
-  { champ: "finLe", libelle: "Fin du rendez-vous" },
 ];
+
+/** Dates facultatives du formulaire (vides = valeur implicite). */
+export const DATES_FACULTATIVES: readonly ChampDateEdition[] = ["inscriptionsOuvertesLe"];
 
 /** Libellés des phases (admin et espace participant). */
 export const LIBELLES_PHASE: Record<Phase, string> = {
@@ -102,6 +110,8 @@ export function etatEspace(edition: Pick<CalendrierEdition, "rendezVousLe" | "fi
 export function phaseEdition(edition: CalendrierEdition, maintenant: Date): Phase {
   if (edition.statut !== "publiee") return "a_venir";
   const t = maintenant.getTime();
+  // Publiée mais enregistrements pas encore ouverts : annoncée (affiche, dates), inscriptions à venir.
+  if (edition.inscriptionsOuvertesLe !== null && t < edition.inscriptionsOuvertesLe.getTime()) return "a_venir";
   if (t < edition.inscriptionsFermeesLe.getTime()) return "inscriptions";
   if (t < edition.selectionOuverteLe.getTime()) return "validation";
   if (t < edition.matchsRevelesLe.getTime()) return "selection";
@@ -280,6 +290,7 @@ export function ordreCalendrierValide(e: CalendrierEdition): boolean {
   const croissantes = etapes.every((date, i) => i === 0 || etapes[i - 1].getTime() < date.getTime());
   return (
     croissantes &&
+    (e.inscriptionsOuvertesLe === null || e.inscriptionsOuvertesLe.getTime() < e.inscriptionsFermeesLe.getTime()) &&
     e.choixFinalFermeLe.getTime() <= e.rendezVousLe.getTime() &&
     (e.finLe === null ||
       (e.finLe.getTime() > e.rendezVousLe.getTime() && e.finLe.getTime() < finConsultationEspace(e).getTime()))

@@ -1,0 +1,1 @@
+ALTER TABLE "cloves_editions" ADD COLUMN "inscriptions_ouvertes_le" timestamp with time zone;

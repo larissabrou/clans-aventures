@@ -134,6 +134,13 @@
       "when": 1798358248067,
       "tag": "0018_cloves_inscrit_par_membre",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798789938406,
+      "tag": "0019_cloves_debut_enregistrements",
+      "breakpoints": true
     }
   ]
 }

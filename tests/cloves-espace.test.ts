@@ -5,6 +5,7 @@ import type { ParticipantCloves } from "@/lib/cloves/participants";
 // Progression affichée sur l'Accueil de l'espace participant (spec 5.5) : fonction pure, sans base.
 const calendrier: CalendrierEdition = {
   statut: "publiee",
+  inscriptionsOuvertesLe: null,
   inscriptionsFermeesLe: new Date("2027-01-20T23:59:00Z"),
   selectionOuverteLe: new Date("2027-01-25T00:00:00Z"),
   matchsRevelesLe: new Date("2027-02-01T00:00:00Z"),

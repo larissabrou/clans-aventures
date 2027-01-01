@@ -57,7 +57,6 @@ function formulaire(e: EditionCloves, valeurs: Record<string, string> = {}) {
     description: e.description ?? "",
     lieu: e.lieu ?? "",
     rendezVousLe: champ(e.rendezVousLe),
-    finLe: champ(new Date(e.rendezVousLe.getTime() + 6 * 3_600_000)),
     inscriptionsFermeesLe: champ(e.inscriptionsFermeesLe),
     selectionOuverteLe: champ(e.selectionOuverteLe),
     matchsRevelesLe: champ(e.matchsRevelesLe),
@@ -114,9 +113,10 @@ describe("actionModifierEditionCloves", () => {
 
   it("refuse une date impossible au lieu de la décaler (31/02 deviendrait le 03/03)", async () => {
     const e = await creerEditionCloves(db);
-    expect(await actionModifierEditionCloves(null, formulaire(e, { finLe: "2027-02-31T10:00" }))).toEqual({
+    // Champ facultatif : vide, il est accepté ; saisi, il est contrôlé comme les autres.
+    expect(await actionModifierEditionCloves(null, formulaire(e, { inscriptionsOuvertesLe: "2027-02-31T10:00" }))).toEqual({
       ok: false,
-      message: "Indique la date et l’heure : fin du rendez-vous.",
+      message: "Indique la date et l’heure : début des enregistrements.",
     });
     // 24:00 passerait au lendemain à 00:00.
     expect(await actionModifierEditionCloves(null, formulaire(e, { rendezVousLe: "2027-02-13T24:00" }))).toEqual({
@@ -124,7 +124,7 @@ describe("actionModifierEditionCloves", () => {
       message: "Indique la date et l’heure : rendez-vous.",
     });
     const [apres] = await db.select().from(clovesEditions).where(eq(clovesEditions.id, e.id));
-    expect(apres.finLe).toBeNull();
+    expect(apres.inscriptionsOuvertesLe).toBeNull();
     expect(apres.rendezVousLe).toEqual(e.rendezVousLe);
   });
 });
@@ -151,22 +151,28 @@ describe("ChampsEdition", () => {
     expect(html).not.toMatch(/type="number"[^>]*name="selectionsMax"|name="selectionsMax"[^>]*type="number"/);
   });
 
-  it("fin non saisie : la fin implicite (6 h après le début) est proposée, et figée une fois passée", async () => {
-    const aVenir = await creerEditionCloves(db, { finLe: null });
-    const implicite = champ(new Date(aVenir.rendezVousLe.getTime() + 6 * 3_600_000));
-    const html = renderToStaticMarkup(createElement(ChampsEdition, { edition: aVenir, imageUrl: null, maintenant: new Date() }));
-    expect(html).toMatch(new RegExp(`name="finLe"[^>]*value="${implicite}"|value="${implicite}"[^>]*name="finLe"`));
-    expect(html).not.toContain("passée, non modifiable");
+  it("calendrier : les 7 dates demandées, sans fin du rendez-vous ; début des enregistrements facultatif", async () => {
+    const html = renderToStaticMarkup(createElement(ChampsEdition, {}));
+    const noms = [...html.matchAll(/type="hidden" name="(\w+Le)"/g)].map((m) => m[1]);
+    expect(noms).toEqual(["inscriptionsOuvertesLe", "inscriptionsFermeesLe", "selectionOuverteLe", "matchsRevelesLe",
+      "choixFinalOuvertLe", "choixFinalFermeLe", "rendezVousLe"]);
+    expect(html).not.toContain('name="finLe"');
+    expect(html).toContain("Facultatif : vide, les inscriptions s’ouvrent dès la publication.");
+    // Début vide : ni sa date ni son heure ne sont obligatoires ; les autres dates le restent.
+    const saisie = (libelle: string) => html.match(new RegExp(`<input[^>]*aria-label="${libelle} — date[^"]*"[^>]*>`))?.[0] ?? "";
+    const debut = saisie("Début des enregistrements");
+    expect(debut).toMatch(/^<input/);
+    expect(debut).not.toContain("required");
+    const fin = saisie("Fin des inscriptions");
+    expect(fin).toContain("required");
 
-    const jour = 86_400_000;
-    const terminee = await creerEditionCloves(db, {
-      inscriptionsFermeesLe: new Date(Date.now() - 40 * jour), selectionOuverteLe: new Date(Date.now() - 35 * jour),
-      matchsRevelesLe: new Date(Date.now() - 25 * jour), choixFinalOuvertLe: new Date(Date.now() - 20 * jour),
-      choixFinalFermeLe: new Date(Date.now() - 15 * jour), rendezVousLe: new Date(Date.now() - 2 * jour), finLe: null,
-    });
-    const figee = renderToStaticMarkup(createElement(ChampsEdition, { edition: terminee, imageUrl: null, maintenant: new Date() }));
-    expect(figee).toContain(`type="hidden" name="finLe" value="${champ(new Date(terminee.rendezVousLe.getTime() + 6 * 3_600_000))}"`);
-    expect(figee.match(/passée, non modifiable/g)).toHaveLength(7);
+    // Une fin déjà enregistrée n'est pas effacée par le formulaire, qui ne la renvoie plus.
+    const e = await creerEditionCloves(db);
+    const f = formulaire(e);
+    f.delete("finLe");
+    expect(await actionModifierEditionCloves(null, f)).toMatchObject({ ok: true });
+    const [apres] = await db.select().from(clovesEditions).where(eq(clovesEditions.id, e.id));
+    expect(apres.finLe).toEqual(e.finLe);
   });
 
   it("création : valeurs par défaut (accroche, 20 / 20 places, 25–45 ans, 5 sélections), aucune date figée", () => {

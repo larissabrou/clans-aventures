@@ -21,7 +21,7 @@ import {
   refuserParticipant,
   validerParticipant,
 } from "@/lib/cloves/participants";
-import { DATES_EDITION, texteSaisi, texteVide, type ChampDateEdition } from "@/lib/cloves/regles";
+import { DATES_EDITION, DATES_FACULTATIVES, texteSaisi, texteVide, type ChampDateEdition } from "@/lib/cloves/regles";
 import { ErreurImage, lireImageEnvoyee } from "@/lib/images";
 import { PREFIXE_REFERENCE_CLOVES } from "@/lib/paiement/gateway";
 import type { EtatAction } from "../actions";
@@ -62,11 +62,15 @@ const dateHeure = (libelle: string) => {
     .transform(lireDate);
 };
 
-/** Les sept dates du calendrier, toutes requises. */
-const datesEdition = Object.fromEntries(DATES_EDITION.map(({ champ, libelle }) => [champ, dateHeure(libelle)])) as Record<
-  ChampDateEdition,
-  ReturnType<typeof dateHeure>
->;
+/** Les dates du calendrier : requises, sauf le début des enregistrements (vide = dès la publication). */
+const datesEdition = Object.fromEntries(
+  DATES_EDITION.map(({ champ, libelle }) => [
+    champ,
+    DATES_FACULTATIVES.includes(champ)
+      ? z.preprocess((v) => (v === "" ? undefined : v), dateHeure(libelle).optional()).transform((v) => v ?? null)
+      : dateHeure(libelle),
+  ]),
+) as Record<ChampDateEdition, ReturnType<typeof dateHeure>>;
 
 const schemaEdition = z.object({
   titre: texte("Indique le titre de l’édition.", 120),

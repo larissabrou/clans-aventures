@@ -6,7 +6,7 @@ import {
 
 const j = (jours: number, heures = 0) => new Date(Date.UTC(2027, 0, 1) + jours * 86_400_000 + heures * 3_600_000);
 const calendrier: CalendrierEdition = {
-  statut: "publiee", inscriptionsFermeesLe: j(10), selectionOuverteLe: j(15), matchsRevelesLe: j(25),
+  statut: "publiee", inscriptionsOuvertesLe: null, inscriptionsFermeesLe: j(10), selectionOuverteLe: j(15), matchsRevelesLe: j(25),
   choixFinalOuvertLe: j(30), choixFinalFermeLe: j(33), rendezVousLe: j(40), finLe: null,
 };
 
@@ -15,6 +15,13 @@ describe("phaseEdition", () => {
     [j(0), "inscriptions"], [j(10), "validation"], [j(15), "selection"], [j(25), "echanges"],
     [j(30), "choix_final"], [j(33), "rendez_vous"], [j(40, 5), "rendez_vous"], [j(40, 6), "terminee"],
   ])("à %s : %s", (maintenant, phase) => expect(phaseEdition(calendrier, maintenant)).toBe(phase));
+
+  it("début des enregistrements : « a_venir » avant, inscriptions à partir de cette date pile", () => {
+    const annoncee = { ...calendrier, inscriptionsOuvertesLe: j(3) };
+    expect(phaseEdition(annoncee, j(2, 23))).toBe("a_venir");
+    expect(phaseEdition(annoncee, j(3))).toBe("inscriptions");
+    expect(phaseEdition(annoncee, j(10))).toBe("validation");
+  });
 
   it("finLe remplace rendezVousLe + 6 h", () => {
     expect(phaseEdition({ ...calendrier, finLe: j(40, 4) }, j(40, 4))).toBe("terminee");
@@ -48,6 +55,11 @@ describe("ordreCalendrierValide", () => {
     expect(ordreCalendrierValide(calendrier)).toBe(true);
     expect(ordreCalendrierValide({ ...calendrier, choixFinalFermeLe: j(40) })).toBe(true);
   });
+  it("début des enregistrements : vide ou avant la fin des inscriptions", () => {
+    expect(ordreCalendrierValide({ ...calendrier, inscriptionsOuvertesLe: j(2) })).toBe(true);
+    expect(ordreCalendrierValide({ ...calendrier, inscriptionsOuvertesLe: j(10) })).toBe(false);
+    expect(ordreCalendrierValide({ ...calendrier, inscriptionsOuvertesLe: j(12) })).toBe(false);
+  });
   it.each([
     [{ selectionOuverteLe: j(10) }], [{ matchsRevelesLe: j(14) }], [{ choixFinalOuvertLe: j(25) }],
     [{ choixFinalFermeLe: j(29) }], [{ choixFinalFermeLe: j(41) }], [{ finLe: j(40) }],
@@ -65,8 +77,10 @@ describe("constantes et petites règles", () => {
       "Cinéma", "Lecture", "Entrepreneuriat", "Spiritualité", "Mode"]);
   });
   it("dates de l'édition dans l'ordre du calendrier", () => {
-    expect(DATES_EDITION.map((d) => d.champ)).toEqual(["inscriptionsFermeesLe", "selectionOuverteLe",
-      "matchsRevelesLe", "choixFinalOuvertLe", "choixFinalFermeLe", "rendezVousLe", "finLe"]);
+    // Les 7 dates du formulaire, dans l'ordre demandé ; la fin du rendez-vous n'est plus saisie.
+    expect(DATES_EDITION.map((d) => d.libelle)).toEqual(["Début des enregistrements", "Fin des inscriptions",
+      "Ouverture de la sélection", "Révélation des matchs", "Ouverture du choix final", "Fermeture du choix final",
+      "Rendez-vous"]);
   });
   it("identifiant sur trois chiffres et genre opposé", () => {
     expect([formaterIdentifiant(1), formaterIdentifiant(27), formaterIdentifiant(999)]).toEqual(["CLV-001", "CLV-027", "CLV-999"]);

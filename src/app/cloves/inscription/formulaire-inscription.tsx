@@ -50,7 +50,7 @@ export function FormulaireInscriptionCloves({
         <CircleCheck className="mx-auto size-10 text-sable" strokeWidth={1.5} />
         <h1 className="mt-4 font-titre text-4xl font-semibold text-sable">Demande envoyée !</h1>
         <p className="mx-auto mt-4 max-w-md leading-7 text-ivoire/80">
-          L’équipe CLOVES étudie ton profil. Tu recevras un email dès qu’il sera validé, avec le lien pour régler ta
+          L’équipe CLOVES étudie ton profil. Tu recevras un email et/ou un message WhatsApp dès qu’il sera validé, avec le lien pour régler ta
           participation.
         </p>
       </div>

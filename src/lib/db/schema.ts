@@ -499,6 +499,8 @@ export const clovesEditions = pgTable("cloves_editions", {
   reglement: text("reglement").notNull(),
   // Nombre maximal de profils sélectionnés par participant.
   selectionsMax: integer("selections_max").notNull().default(5),
+  // Début des enregistrements ; vide = dès la publication.
+  inscriptionsOuvertesLe: horodatage("inscriptions_ouvertes_le"),
   inscriptionsFermeesLe: horodatage("inscriptions_fermees_le").notNull(),
   selectionOuverteLe: horodatage("selection_ouverte_le").notNull(),
   matchsRevelesLe: horodatage("matchs_reveles_le").notNull(),

@@ -1,6 +1,6 @@
 import { ChampFichier } from "@/components/champ-fichier";
 import type { EditionCloves } from "@/lib/cloves/editions";
-import { DATES_EDITION, finRendezVous, REGLEMENT_CLOVES_PAR_DEFAUT, type ChampDateEdition } from "@/lib/cloves/regles";
+import { DATES_EDITION, DATES_FACULTATIVES, finRendezVous, REGLEMENT_CLOVES_PAR_DEFAUT, type ChampDateEdition } from "@/lib/cloves/regles";
 import { formaterDateHeure } from "@/lib/membres";
 import { MONTANT_MINIMUM } from "@/lib/paiement/gateway";
 import { ChampDateHeureFr } from "../../champ-date";
@@ -16,6 +16,7 @@ export function StatutEdition({ statut }: { statut: EditionCloves["statut"] }) {
 
 /** Aides sous certaines dates du calendrier. */
 const AIDES_DATES: Partial<Record<ChampDateEdition, string>> = {
+  inscriptionsOuvertesLe: "Facultatif : vide, les inscriptions s’ouvrent dès la publication.",
   choixFinalFermeLe: "Conseil : 7 jours avant le rendez-vous.",
 };
 
@@ -95,6 +96,7 @@ export function ChampsEdition({
                 name={champ}
                 valeur={date ? versChampDate(date) : null}
                 libelle={libelle}
+                facultatif={DATES_FACULTATIVES.includes(champ)}
               />
               {aide && <span className="mt-1 block text-xs text-ivoire/55">{aide}</span>}
             </Champ>

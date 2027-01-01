@@ -180,7 +180,7 @@ function contenu(notification: Notification): Contenu {
         paragraphes: [
           `Bonjour ${echapper(notification.prenom)},`,
           `Ta demande pour <strong>CLOVES · ${echapper(notification.titre)}</strong> est bien reçue.`,
-          "L’équipe étudie chaque profil avec attention. Tu recevras un email dès que le tien sera validé, avec le lien pour régler ta participation.",
+          "L’équipe étudie chaque profil avec attention. Tu recevras un email et/ou un message WhatsApp dès que le tien sera validé, avec le lien pour régler ta participation.",
           "Ton inscription reste confidentielle : les autres participants ne connaîtront jamais ton nom.",
         ],
       };

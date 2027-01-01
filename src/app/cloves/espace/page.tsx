@@ -180,7 +180,7 @@ async function situation(
 
   switch (participant.statut) {
     case "en_attente":
-      return texte("Ton profil est en cours de validation par l’équipe. Tu recevras un email dès qu’il sera validé.");
+      return texte("Ton profil est en cours de validation par l’équipe. Tu recevras un email et/ou un message WhatsApp dès qu’il sera validé.");
     case "confirme": {
       // Phase en cours de l'édition (publiée, espace ouvert) : lien direct vers l'onglet où agir.
       const action =

@@ -10,6 +10,7 @@ import { TexteAvecLiens } from "@/components/texte-avec-liens";
 import { formatFcfa } from "@/lib/adhesion";
 import { dateImageEdition, editionPubliee, placesRestantes, urlImageEdition } from "@/lib/cloves/editions";
 import { phaseEdition } from "@/lib/cloves/regles";
+import { formaterDateHeure } from "@/lib/membres";
 
 export const metadata: Metadata = {
   title: "CLOVES",
@@ -89,7 +90,10 @@ async function PresentationCloves() {
 
   const [places, dateImage] = await Promise.all([placesRestantes(edition.id), dateImageEdition(edition.id)]);
   const imageUrl = urlImageEdition(edition.id, dateImage);
-  const inscriptionsOuvertes = phaseEdition(edition, new Date()) === "inscriptions";
+  const phase = phaseEdition(edition, new Date());
+  const inscriptionsOuvertes = phase === "inscriptions";
+  // Édition annoncée, enregistrements pas encore ouverts (phaseEdition : « a_venir » pour une édition publiée).
+  const ouvertureAVenir = phase === "a_venir" ? edition.inscriptionsOuvertesLe : null;
 
   return (
     <article className="text-center">
@@ -107,7 +111,9 @@ async function PresentationCloves() {
             </Link>
           ) : (
             <p className="inline-block rounded-full border border-[#e3c582]/60 px-6 py-3 text-sm text-[#e3c582]">
-              Les inscriptions sont closes pour cette édition.
+              {ouvertureAVenir
+                ? `Inscriptions à partir du ${formaterDateHeure(ouvertureAVenir)}`
+                : "Les inscriptions sont closes pour cette édition."}
             </p>
           )
         }

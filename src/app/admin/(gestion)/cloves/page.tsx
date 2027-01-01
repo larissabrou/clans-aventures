@@ -107,8 +107,8 @@ async function Contenu({ searchParams }: Pick<PageProps<"/admin/cloves">, "searc
               <div key={champ}>
                 <dt className="text-[0.65rem] font-semibold tracking-[1.5px] text-sable/90 uppercase">{libelle}</dt>
                 <dd className={`mt-1 text-sm ${passee ? "text-ivoire/50" : "text-ivoire"}`}>
-                  {/* Sans heure de fin, le rendez-vous dure 6 h (phaseEdition). */}
-                  {date ? formaterDateHeure(date) : "6 h après le début"}
+                  {/* Seul le début des enregistrements peut être vide : dès la publication. */}
+                  {date ? formaterDateHeure(date) : "Dès la publication"}
                   {passee && " — passée"}
                 </dd>
               </div>

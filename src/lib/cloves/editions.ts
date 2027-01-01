@@ -67,6 +67,15 @@ export function editionChoisie(
   return demandee ?? editions.find((e) => e.statut === "publiee") ?? editions[0] ?? null;
 }
 
+/**
+ * Dates contrôlées à l'écriture : celles du formulaire, plus la fin du rendez-vous, qui n'est plus saisie mais
+ * reste enregistrée pour les éditions qui en ont une (et se contrôle si du code la fournit).
+ */
+const DATES_CONTROLEES: readonly { champ: ChampDateEdition; libelle: string }[] = [
+  ...DATES_EDITION,
+  { champ: "finLe", libelle: "Fin du rendez-vous" },
+];
+
 /** Contrôles communs à la création et à la modification, sur l'édition telle qu'enregistrée. */
 function verifierEdition(e: EditionCloves) {
   if (e.finLe !== null && e.finLe.getTime() >= finConsultationEspace(e).getTime()) {
@@ -76,7 +85,7 @@ function verifierEdition(e: EditionCloves) {
   }
   if (!ordreCalendrierValide(e)) {
     throw new ErreurCloves(
-      "Les dates doivent se suivre : fin des inscriptions, ouverture de la sélection, révélation des matchs, ouverture puis fermeture du choix final, rendez-vous, fin.",
+      "Les dates doivent se suivre : début des enregistrements, fin des inscriptions, ouverture de la sélection, révélation des matchs, ouverture puis fermeture du choix final, rendez-vous, fin.",
     );
   }
   if (e.prixMembre < MONTANT_MINIMUM || e.prixNonMembre < MONTANT_MINIMUM) {
@@ -96,7 +105,7 @@ function verifierEdition(e: EditionCloves) {
  */
 export async function creerEdition(d: DonneesEdition): Promise<number> {
   const maintenant = Date.now();
-  for (const { champ, libelle } of DATES_EDITION) {
+  for (const { champ, libelle } of DATES_CONTROLEES) {
     const date = d[champ];
     if (date && date.getTime() <= maintenant) {
       throw new ErreurCloves(`La nouvelle date « ${libelle} » doit être dans le futur.`);
@@ -139,7 +148,7 @@ export async function modifierEdition(id: number, d: DonneesEdition): Promise<vo
     }
 
     const dates: Partial<Record<ChampDateEdition, Date | null>> = {};
-    for (const { champ, libelle } of DATES_EDITION) {
+    for (const { champ, libelle } of DATES_CONTROLEES) {
       const avant = enregistree[champ];
       const proposee = d[champ];
       const apres = proposee === undefined ? avant : proposee;
